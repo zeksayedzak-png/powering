@@ -1,44 +1,45 @@
--- سكريبت: صائد الأكواد (يسجل كل الأكواد المرتبطة بالأزرار)
+-- سكريبت: الماسح الشامل (Ultimate Part Scanner)
 local player = game.Players.LocalPlayer
-local httpService = game:GetService("HttpService")
+local mouse = player:GetMouse()
 
--- 1. إنشاء واجهة التحكم
+-- 1. إنشاء واجهة التحكم (نصف شاشة، قابلة للتحريك)
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "CodeHunterGUI"
+screenGui.Name = "UltimateScanner"
 screenGui.Parent = player.PlayerGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 400, 0, 300)
-frame.Position = UDim2.new(0.5, -200, 0.3, 0)
+frame.Size = UDim2.new(0, 450, 0, 400)
+frame.Position = UDim2.new(0.5, -225, 0.2, 0)
 frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-frame.BackgroundTransparency = 0.2
+frame.BackgroundTransparency = 0.1
 frame.BorderSizePixel = 2
 frame.BorderColor3 = Color3.fromRGB(255, 0, 0)
 frame.Active = true
 frame.Draggable = true
 frame.Parent = screenGui
 
--- 2. منطقة عرض الأكواد
-local codeBox = Instance.new("TextBox")
-codeBox.Size = UDim2.new(0, 380, 0, 220)
-codeBox.Position = UDim2.new(0.5, -190, 0.1, 0)
-codeBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-codeBox.TextColor3 = Color3.fromRGB(0, 255, 0)
-codeBox.Text = "⚡ انتظر بدء المراقبة..."
-codeBox.TextWrapped = true
-codeBox.Font = Enum.Font.Code
-codeBox.MultiLine = true
-codeBox.Parent = frame
+-- 2. منطقة عرض النتائج
+local resultBox = Instance.new("TextBox")
+resultBox.Size = UDim2.new(0, 430, 0, 300)
+resultBox.Position = UDim2.new(0.5, -215, 0.1, 0)
+resultBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+resultBox.TextColor3 = Color3.fromRGB(0, 255, 0)
+resultBox.Text = "⚡ اضغط 'تشغيل' ثم المس أي Part"
+resultBox.TextWrapped = true
+resultBox.Font = Enum.Font.Code
+resultBox.MultiLine = true
+resultBox.ClearTextOnFocus = false
+resultBox.Parent = frame
 
--- 3. زر تشغيل المراقبة
-local startButton = Instance.new("TextButton")
-startButton.Size = UDim2.new(0, 100, 0, 30)
-startButton.Position = UDim2.new(0.05, 0, 0.85, 0)
-startButton.Text = "▶ تشغيل"
-startButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-startButton.TextColor3 = Color3.fromRGB(0, 0, 0)
-startButton.Font = Enum.Font.GothamBold
-startButton.Parent = frame
+-- 3. زر تشغيل/إيقاف
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 100, 0, 30)
+toggleButton.Position = UDim2.new(0.05, 0, 0.85, 0)
+toggleButton.Text = "▶ تشغيل"
+toggleButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+toggleButton.TextColor3 = Color3.fromRGB(0, 0, 0)
+toggleButton.Font = Enum.Font.GothamBold
+toggleButton.Parent = frame
 
 -- 4. زر نسخ الكل
 local copyButton = Instance.new("TextButton")
@@ -50,104 +51,114 @@ copyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 copyButton.Font = Enum.Font.GothamBold
 copyButton.Parent = frame
 
--- 5. متغيرات التخزين
-local collectedCode = ""
-local active = false
-
--- 6. وظيفة إضافة كود إلى السجل
-local function addCode(code)
-    collectedCode = collectedCode .. code .. "\n\n---\n\n"
-    codeBox.Text = collectedCode
-    codeBox.CursorPosition = #collectedCode
-end
-
--- 7. البحث عن الأكواد داخل الزر (Script/LocalScript)
-local function extractCodeFromButton(button)
-    local codes = {}
-    for _, obj in ipairs(button:GetDescendants()) do
-        if obj:IsA("Script") or obj:IsA("LocalScript") then
-            table.insert(codes, "-- Script: " .. obj.Name .. "\n" .. obj.Source)
-        end
-    end
-    return codes
-end
-
--- 8. مراقبة الأزرار (حتى التي تظهر وتختفي)
-local function hookAllButtons()
-    local function scanAndHook(container)
-        for _, btn in ipairs(container:GetDescendants()) do
-            if btn:IsA("TextButton") or btn:IsA("ImageButton") then
-                if not btn.Hooked then
-                    btn.Hooked = true
-                    local oldClick = btn.Click
-                    btn.Click = function(...)
-                        if active then
-                            local codes = extractCodeFromButton(btn)
-                            if #codes > 0 then
-                                addCode("🔘 زر: " .. btn.Name .. "\n" .. table.concat(codes, "\n\n"))
-                            else
-                                addCode("🔘 زر: " .. btn.Name .. " (لا توجد أكواد داخلية)")
-                            end
-                        end
-                        return oldClick and oldClick(...)
-                    end
-                end
+-- 5. وظيفة البحث عن الأكواد المتصلة (في كل مكان)
+local function findConnectedScripts(part)
+    local results = {}
+    for _, script in ipairs(game:GetDescendants()) do
+        if script:IsA("Script") or script:IsA("LocalScript") then
+            local source = script.Source
+            if source:find(part.Name) or source:find(part:GetFullName()) then
+                table.insert(results, "\n📜 Script مرتبط: " .. script.Name .. " (المسار: " .. script:GetFullName() .. ")")
+                table.insert(results, "```lua")
+                table.insert(results, source)
+                table.insert(results, "```")
             end
         end
     end
+    return results
+end
+
+-- 6. وظيفة تحليل الـ Part (شاملة)
+local function analyzePart(part)
+    if not part:IsA("BasePart") then
+        return "❌ هذا ليس Part (قطعة)"
+    end
     
-    -- فحص واجهة المستخدم أولاً
-    scanAndHook(player.PlayerGui)
+    local lines = {}
+    lines[#lines+1] = "🔍 تحليل الـ Part: " .. part.Name
+    lines[#lines+1] = "📍 المسار: " .. part:GetFullName()
+    lines[#lines+1] = "🎨 اللون: " .. tostring(part.Color)
+    lines[#lines+1] = "📏 الحجم: " .. tostring(part.Size)
+    lines[#lines+1] = "🔩 المادة: " .. tostring(part.Material)
+    lines[#lines+1] = "⚓ Anchored: " .. tostring(part.Anchored)
+    lines[#lines+1] = "🚫 CanCollide: " .. tostring(part.CanCollide)
+    lines[#lines+1] = "\n📦 المحتويات (الأبناء):"
     
-    -- فحص الـ Workspace (للأزرار الموجودة في الخريطة)
-    scanAndHook(workspace)
-    
-    -- مراقبة إضافة أزرار جديدة (مثل زر الاقتراب)
-    player.PlayerGui.DescendantAdded:Connect(function(obj)
-        if obj:IsA("TextButton") or obj:IsA("ImageButton") then
-            scanAndHook(obj)
+    -- البحث داخل الـ Part نفسه
+    local hasScripts = false
+    for _, obj in ipairs(part:GetDescendants()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") then
+            hasScripts = true
+            lines[#lines+1] = "\n📜 Script داخلي: " .. obj.Name
+            lines[#lines+1] = "```lua"
+            lines[#lines+1] = obj.Source
+            lines[#lines+1] = "```"
+        elseif obj:IsA("ClickDetector") then
+            lines[#lines+1] = "\n🖱️ ClickDetector موجود"
+        elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+            lines[#lines+1] = "\n📡 Remote: " .. obj.Name .. " (نوع: " .. obj.ClassName .. ")"
+        elseif obj:IsA("IntValue") or obj:IsA("StringValue") or obj:IsA("NumberValue") then
+            lines[#lines+1] = "\n🔢 Value: " .. obj.Name .. " = " .. tostring(obj.Value)
         end
-    end)
+    end
     
-    workspace.DescendantAdded:Connect(function(obj)
-        if obj:IsA("TextButton") or obj:IsA("ImageButton") then
-            scanAndHook(obj)
-        end
-    end)
-end
-
--- 9. بدء المراقبة
-local function startHunting()
-    active = true
-    addCode("🚀 بدء صيد الأكواد...")
-    hookAllButtons()
-    addCode("✅ المراقبة مفعلة (اضغط على أي زر لاستخراج أكواده)")
-end
-
--- 10. إيقاف المراقبة
-local function stopHunting()
-    active = false
-    addCode("⏹️ إيقاف المراقبة")
-end
-
--- 11. ربط الأزرار
-local isHunting = false
-startButton.MouseButton1Click:Connect(function()
-    isHunting = not isHunting
-    if isHunting then
-        startHunting()
-        startButton.Text = "⏹ إيقاف"
-        startButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+    if not hasScripts then
+        lines[#lines+1] = "\n⚠️ لا توجد سكريبتات داخل هذا الـ Part"
+    end
+    
+    -- البحث عن الأكواد المتصلة (في كل مكان)
+    lines[#lines+1] = "\n🔗 البحث عن الأكواد المتصلة (في اللعبة كلها)..."
+    local connected = findConnectedScripts(part)
+    if #connected > 0 then
+        lines[#lines+1] = table.concat(connected, "\n")
     else
-        stopHunting()
-        startButton.Text = "▶ تشغيل"
-        startButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        lines[#lines+1] = "⚠️ لا توجد سكريبتات متصلة بهذا الـ Part"
+    end
+    
+    return table.concat(lines, "\n")
+end
+
+-- 7. منطق التشغيل
+local active = false
+local currentResult = ""
+
+local function onPartClick(part)
+    if active then
+        currentResult = analyzePart(part)
+        resultBox.Text = currentResult
+    end
+end
+
+-- 8. ربط حدث الضغط (بالماوس أو باللمس)
+mouse.Button1Down:Connect(function()
+    local target = mouse.Target
+    if target and target:IsA("BasePart") then
+        onPartClick(target)
     end
 end)
 
-copyButton.MouseButton1Click:Connect(function()
-    setclipboard(collectedCode)
-    addCode("📋 تم نسخ الأكواد إلى الحافظة")
+-- 9. زر التشغيل/الإيقاف
+toggleButton.MouseButton1Click:Connect(function()
+    active = not active
+    if active then
+        toggleButton.Text = "⏹ إيقاف"
+        toggleButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+        resultBox.Text = "✅ المراقبة مفعلة. المس أي Part (قطعة) لتحليلها."
+    else
+        toggleButton.Text = "▶ تشغيل"
+        toggleButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        resultBox.Text = "⏹️ المراقبة متوقفة. اضغط 'تشغيل' للمسح."
+    end
 end)
 
-print("✅ سكريبت صائد الأكواد يعمل - اضغط 'تشغيل' ثم اضغط على أي زر")
+-- 10. زر النسخ
+copyButton.MouseButton1Click:Connect(function()
+    if currentResult ~= "" then
+        setclipboard(currentResult)
+        resultBox.Text = resultBox.Text .. "\n\n📋 تم نسخ التحليل إلى الحافظة"
+    else
+        resultBox.Text = "⚠️ لا يوجد تحليل لنسخه. المس Part أولاً."
+    end
+end)
+
+print("✅ الماسح الشامل يعمل - اضغط 'تشغيل' ثم المس أي Part")
