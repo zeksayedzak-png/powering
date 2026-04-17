@@ -1,15 +1,15 @@
--- سكريبت: مراقب شامل (يسجل كل شيء، ويعرض الكود)
+-- سكريبت: مراقب شامل (يسجل كل أكواد Lua)
 local player = game.Players.LocalPlayer
-local replicatedStorage = game:GetService("ReplicatedStorage")
+local httpService = game:GetService("HttpService")
 
 -- 1. إنشاء واجهة التحكم (نصف شاشة، قابلة للتحريك)
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "LoggerGUI"
+screenGui.Name = "FullLoggerGUI"
 screenGui.Parent = player.PlayerGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 400, 0, 400)
-frame.Position = UDim2.new(0.5, -200, 0.2, 0)
+frame.Size = UDim2.new(0, 450, 0, 400)
+frame.Position = UDim2.new(0.5, -225, 0.2, 0)
 frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 frame.BackgroundTransparency = 0.1
 frame.BorderSizePixel = 2
@@ -18,10 +18,10 @@ frame.Active = true
 frame.Draggable = true
 frame.Parent = screenGui
 
--- 2. منطقة عرض الكود (TextLabel أو TextBox)
+-- 2. منطقة عرض الكود
 local codeBox = Instance.new("TextBox")
-codeBox.Size = UDim2.new(0, 380, 0, 300)
-codeBox.Position = UDim2.new(0.5, -190, 0.1, 0)
+codeBox.Size = UDim2.new(0, 430, 0, 300)
+codeBox.Position = UDim2.new(0.5, -215, 0.1, 0)
 codeBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 codeBox.TextColor3 = Color3.fromRGB(0, 255, 0)
 codeBox.Text = "⚡ انتظر بدء المراقبة..."
@@ -32,7 +32,7 @@ codeBox.ClearTextOnFocus = false
 codeBox.MultiLine = true
 codeBox.Parent = frame
 
--- 3. زر تشغيل/إيقاف المراقبة
+-- 3. زر تشغيل/إيقاف
 local toggleButton = Instance.new("TextButton")
 toggleButton.Size = UDim2.new(0, 100, 0, 30)
 toggleButton.Position = UDim2.new(0.05, 0, 0.85, 0)
@@ -42,7 +42,7 @@ toggleButton.TextColor3 = Color3.fromRGB(0, 0, 0)
 toggleButton.Font = Enum.Font.GothamBold
 toggleButton.Parent = frame
 
--- 4. زر نسخ الكود بالكامل
+-- 4. زر نسخ الكل
 local copyButton = Instance.new("TextButton")
 copyButton.Size = UDim2.new(0, 100, 0, 30)
 copyButton.Position = UDim2.new(0.55, 0, 0.85, 0)
@@ -52,78 +52,79 @@ copyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 copyButton.Font = Enum.Font.GothamBold
 copyButton.Parent = frame
 
--- 5. متغيرات المراقبة
+-- 5. متغيرات التسجيل
 local active = false
 local logText = ""
 
--- 6. وظيفة إضافة سطر إلى سجل الكود
+-- 6. وظيفة إضافة سطر
 local function addLog(line)
     logText = logText .. line .. "\n"
     codeBox.Text = logText
-    -- التمرير إلى الأسفل (تلقائياً)
     codeBox.CursorPosition = #logText
 end
 
--- 7. مراقبة الـ Remotes (RemoteEvents و RemoteFunctions)
-local function hookRemotes()
-    for _, obj in ipairs(replicatedStorage:GetDescendants()) do
-        if obj:IsA("RemoteEvent") then
-            local oldFire = obj.FireServer
-            obj.FireServer = function(self, ...)
-                local args = {...}
-                addLog(string.format("RemoteEvent:FireServer('%s', %s)", obj.Name, game:GetService("HttpService"):JSONEncode(args)))
-                return oldFire(self, unpack(args))
-            end
-        elseif obj:IsA("RemoteFunction") then
-            local oldInvoke = obj.InvokeServer
-            obj.InvokeServer = function(self, ...)
-                local args = {...}
-                addLog(string.format("RemoteFunction:InvokeServer('%s', %s)", obj.Name, game:GetService("HttpService"):JSONEncode(args)))
-                return oldInvoke(self, unpack(args))
-            end
-        end
-    end
-end
-
--- 8. مراقبة الأزرار (TextButton)
-local function hookButtons(container)
-    for _, btn in ipairs(container:GetDescendants()) do
-        if btn:IsA("TextButton") then
-            local oldClick = btn.Click
-            btn.Click = function(...)
-                addLog(string.format("TextButton:Click('%s', '%s')", btn.Name, btn.Text))
-                return oldClick(...)
-            end
-        end
-    end
-end
-
--- 9. مراقبة التغييرات في المتغيرات العامة (اختياري، قد يسبب بطئاً)
-local function watchGlobalVariables()
+-- 7. مراقبة استدعاءات الدوال (Hooking Functions)
+local function hookFunctions()
     local mt = getrawmetatable(game)
     local oldIndex = mt.__index
     mt.__index = function(self, key)
-        addLog(string.format("Global:Read('%s')", key))
+        if type(self) == "table" and type(key) == "string" then
+            addLog(string.format("📌 استدعاء: %s.%s", tostring(self), key))
+        end
         return oldIndex(self, key)
     end
 end
 
--- 10. بدء المراقبة
-local function startLogging()
-    addLog("🚀 بدء المراقبة...")
-    hookRemotes()
-    hookButtons(player.PlayerGui)
-    -- watchGlobalVariables() -- (اختياري، قد يسبب بطئاً)
-    addLog("✅ المراقبة مفعلة")
+-- 8. مراقبة الأخطاء (Errors)
+local function hookErrors()
+    local oldWarn = warn
+    warn = function(...)
+        addLog("⚠️ تحذير: " .. table.concat({...}, " "))
+        oldWarn(...)
+    end
+    
+    local oldError = error
+    error = function(msg, level)
+        addLog("❌ خطأ: " .. tostring(msg))
+        oldError(msg, level)
+    end
 end
 
--- 11. إيقاف المراقبة (إعادة ضبط السجل)
+-- 9. مراقبة الأحداث (Events)
+local function hookEvents()
+    local oldConnect = Instance.Connect
+    Instance.Connect = function(self, event, callback)
+        addLog(string.format("🔗 حدث مرتبط: %s.%s", self.ClassName, event))
+        return oldConnect(self, event, callback)
+    end
+end
+
+-- 10. مراقبة تغييرات المتغيرات (Global Variables)
+local function hookGlobalVariables()
+    local oldSet = table.insert
+    table.insert = function(t, value)
+        addLog(string.format("📝 إدراج في الجدول: %s", tostring(value)))
+        return oldSet(t, value)
+    end
+end
+
+-- 11. بدء المراقبة
+local function startLogging()
+    addLog("🚀 بدء المراقبة الشاملة...")
+    hookFunctions()
+    hookErrors()
+    hookEvents()
+    hookGlobalVariables()
+    addLog("✅ المراقبة مفعلة (كل شيء مسجل)")
+end
+
+-- 12. إيقاف المراقبة (مسح السجل)
 local function stopLogging()
     addLog("⏹️ إيقاف المراقبة")
-    -- لا يمكن "فك" الـ Hooks بسهولة، لذا سنعيد تعيين السجل فقط
+    -- لا يمكن "فك" الـ Hooks بسهولة
 end
 
--- 12. ربط الأزرار
+-- 13. ربط الأزرار
 local isLogging = false
 toggleButton.MouseButton1Click:Connect(function()
     isLogging = not isLogging
@@ -139,7 +140,7 @@ toggleButton.MouseButton1Click:Connect(function()
 end)
 
 copyButton.MouseButton1Click:Connect(function()
-    setclipboard(logText)  -- نسخ النص بالكامل إلى الحافظة
+    setclipboard(logText)
     addLog("📋 تم نسخ الكود إلى الحافظة")
 end)
 
