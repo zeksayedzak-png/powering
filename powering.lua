@@ -1,46 +1,44 @@
--- سكريبت: مراقب شامل (يسجل كل أكواد Lua)
+-- سكريبت: صائد الأكواد (يسجل كل الأكواد المرتبطة بالأزرار)
 local player = game.Players.LocalPlayer
 local httpService = game:GetService("HttpService")
 
--- 1. إنشاء واجهة التحكم (نصف شاشة، قابلة للتحريك)
+-- 1. إنشاء واجهة التحكم
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "FullLoggerGUI"
+screenGui.Name = "CodeHunterGUI"
 screenGui.Parent = player.PlayerGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 450, 0, 400)
-frame.Position = UDim2.new(0.5, -225, 0.2, 0)
+frame.Size = UDim2.new(0, 400, 0, 300)
+frame.Position = UDim2.new(0.5, -200, 0.3, 0)
 frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-frame.BackgroundTransparency = 0.1
+frame.BackgroundTransparency = 0.2
 frame.BorderSizePixel = 2
-frame.BorderColor3 = Color3.fromRGB(0, 255, 0)
+frame.BorderColor3 = Color3.fromRGB(255, 0, 0)
 frame.Active = true
 frame.Draggable = true
 frame.Parent = screenGui
 
--- 2. منطقة عرض الكود
+-- 2. منطقة عرض الأكواد
 local codeBox = Instance.new("TextBox")
-codeBox.Size = UDim2.new(0, 430, 0, 300)
-codeBox.Position = UDim2.new(0.5, -215, 0.1, 0)
+codeBox.Size = UDim2.new(0, 380, 0, 220)
+codeBox.Position = UDim2.new(0.5, -190, 0.1, 0)
 codeBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 codeBox.TextColor3 = Color3.fromRGB(0, 255, 0)
 codeBox.Text = "⚡ انتظر بدء المراقبة..."
 codeBox.TextWrapped = true
-codeBox.TextScaled = false
 codeBox.Font = Enum.Font.Code
-codeBox.ClearTextOnFocus = false
 codeBox.MultiLine = true
 codeBox.Parent = frame
 
--- 3. زر تشغيل/إيقاف
-local toggleButton = Instance.new("TextButton")
-toggleButton.Size = UDim2.new(0, 100, 0, 30)
-toggleButton.Position = UDim2.new(0.05, 0, 0.85, 0)
-toggleButton.Text = "▶ تشغيل"
-toggleButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-toggleButton.TextColor3 = Color3.fromRGB(0, 0, 0)
-toggleButton.Font = Enum.Font.GothamBold
-toggleButton.Parent = frame
+-- 3. زر تشغيل المراقبة
+local startButton = Instance.new("TextButton")
+startButton.Size = UDim2.new(0, 100, 0, 30)
+startButton.Position = UDim2.new(0.05, 0, 0.85, 0)
+startButton.Text = "▶ تشغيل"
+startButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+startButton.TextColor3 = Color3.fromRGB(0, 0, 0)
+startButton.Font = Enum.Font.GothamBold
+startButton.Parent = frame
 
 -- 4. زر نسخ الكل
 local copyButton = Instance.new("TextButton")
@@ -52,96 +50,104 @@ copyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 copyButton.Font = Enum.Font.GothamBold
 copyButton.Parent = frame
 
--- 5. متغيرات التسجيل
+-- 5. متغيرات التخزين
+local collectedCode = ""
 local active = false
-local logText = ""
 
--- 6. وظيفة إضافة سطر
-local function addLog(line)
-    logText = logText .. line .. "\n"
-    codeBox.Text = logText
-    codeBox.CursorPosition = #logText
+-- 6. وظيفة إضافة كود إلى السجل
+local function addCode(code)
+    collectedCode = collectedCode .. code .. "\n\n---\n\n"
+    codeBox.Text = collectedCode
+    codeBox.CursorPosition = #collectedCode
 end
 
--- 7. مراقبة استدعاءات الدوال (Hooking Functions)
-local function hookFunctions()
-    local mt = getrawmetatable(game)
-    local oldIndex = mt.__index
-    mt.__index = function(self, key)
-        if type(self) == "table" and type(key) == "string" then
-            addLog(string.format("📌 استدعاء: %s.%s", tostring(self), key))
+-- 7. البحث عن الأكواد داخل الزر (Script/LocalScript)
+local function extractCodeFromButton(button)
+    local codes = {}
+    for _, obj in ipairs(button:GetDescendants()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") then
+            table.insert(codes, "-- Script: " .. obj.Name .. "\n" .. obj.Source)
         end
-        return oldIndex(self, key)
     end
+    return codes
 end
 
--- 8. مراقبة الأخطاء (Errors)
-local function hookErrors()
-    local oldWarn = warn
-    warn = function(...)
-        addLog("⚠️ تحذير: " .. table.concat({...}, " "))
-        oldWarn(...)
+-- 8. مراقبة الأزرار (حتى التي تظهر وتختفي)
+local function hookAllButtons()
+    local function scanAndHook(container)
+        for _, btn in ipairs(container:GetDescendants()) do
+            if btn:IsA("TextButton") or btn:IsA("ImageButton") then
+                if not btn.Hooked then
+                    btn.Hooked = true
+                    local oldClick = btn.Click
+                    btn.Click = function(...)
+                        if active then
+                            local codes = extractCodeFromButton(btn)
+                            if #codes > 0 then
+                                addCode("🔘 زر: " .. btn.Name .. "\n" .. table.concat(codes, "\n\n"))
+                            else
+                                addCode("🔘 زر: " .. btn.Name .. " (لا توجد أكواد داخلية)")
+                            end
+                        end
+                        return oldClick and oldClick(...)
+                    end
+                end
+            end
+        end
     end
     
-    local oldError = error
-    error = function(msg, level)
-        addLog("❌ خطأ: " .. tostring(msg))
-        oldError(msg, level)
-    end
+    -- فحص واجهة المستخدم أولاً
+    scanAndHook(player.PlayerGui)
+    
+    -- فحص الـ Workspace (للأزرار الموجودة في الخريطة)
+    scanAndHook(workspace)
+    
+    -- مراقبة إضافة أزرار جديدة (مثل زر الاقتراب)
+    player.PlayerGui.DescendantAdded:Connect(function(obj)
+        if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+            scanAndHook(obj)
+        end
+    end)
+    
+    workspace.DescendantAdded:Connect(function(obj)
+        if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+            scanAndHook(obj)
+        end
+    end)
 end
 
--- 9. مراقبة الأحداث (Events)
-local function hookEvents()
-    local oldConnect = Instance.Connect
-    Instance.Connect = function(self, event, callback)
-        addLog(string.format("🔗 حدث مرتبط: %s.%s", self.ClassName, event))
-        return oldConnect(self, event, callback)
-    end
+-- 9. بدء المراقبة
+local function startHunting()
+    active = true
+    addCode("🚀 بدء صيد الأكواد...")
+    hookAllButtons()
+    addCode("✅ المراقبة مفعلة (اضغط على أي زر لاستخراج أكواده)")
 end
 
--- 10. مراقبة تغييرات المتغيرات (Global Variables)
-local function hookGlobalVariables()
-    local oldSet = table.insert
-    table.insert = function(t, value)
-        addLog(string.format("📝 إدراج في الجدول: %s", tostring(value)))
-        return oldSet(t, value)
-    end
+-- 10. إيقاف المراقبة
+local function stopHunting()
+    active = false
+    addCode("⏹️ إيقاف المراقبة")
 end
 
--- 11. بدء المراقبة
-local function startLogging()
-    addLog("🚀 بدء المراقبة الشاملة...")
-    hookFunctions()
-    hookErrors()
-    hookEvents()
-    hookGlobalVariables()
-    addLog("✅ المراقبة مفعلة (كل شيء مسجل)")
-end
-
--- 12. إيقاف المراقبة (مسح السجل)
-local function stopLogging()
-    addLog("⏹️ إيقاف المراقبة")
-    -- لا يمكن "فك" الـ Hooks بسهولة
-end
-
--- 13. ربط الأزرار
-local isLogging = false
-toggleButton.MouseButton1Click:Connect(function()
-    isLogging = not isLogging
-    if isLogging then
-        startLogging()
-        toggleButton.Text = "⏹ إيقاف"
-        toggleButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+-- 11. ربط الأزرار
+local isHunting = false
+startButton.MouseButton1Click:Connect(function()
+    isHunting = not isHunting
+    if isHunting then
+        startHunting()
+        startButton.Text = "⏹ إيقاف"
+        startButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
     else
-        stopLogging()
-        toggleButton.Text = "▶ تشغيل"
-        toggleButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        stopHunting()
+        startButton.Text = "▶ تشغيل"
+        startButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
     end
 end)
 
 copyButton.MouseButton1Click:Connect(function()
-    setclipboard(logText)
-    addLog("📋 تم نسخ الكود إلى الحافظة")
+    setclipboard(collectedCode)
+    addCode("📋 تم نسخ الأكواد إلى الحافظة")
 end)
 
-print("✅ سكريبت المراقب الشامل يعمل - اضغط 'تشغيل' لبدء التسجيل")
+print("✅ سكريبت صائد الأكواد يعمل - اضغط 'تشغيل' ثم اضغط على أي زر")
